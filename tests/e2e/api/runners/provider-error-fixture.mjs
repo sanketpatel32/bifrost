@@ -136,6 +136,17 @@ const server = http.createServer((req, res) => {
 	if (req.method === "GET" && path === "/__hits") {
 		return send(200, {}, JSON.stringify({ data: [{ hits: { ...hits } }] }));
 	}
+	// vLLM can expose one deployment under several served-model aliases. The
+	// isolated provider-error gateway wires its vLLM key to alias-a alone.
+	if (req.method === "GET" && path === "/v1/models") {
+		return send(200, {}, JSON.stringify({
+			object: "list",
+			data: [
+				{ id: "alias-a", object: "model", owned_by: "vllm" },
+				{ id: "alias-b", object: "model", owned_by: "vllm" },
+			],
+		}));
+	}
 	// Audio with no speech makes OpenAI answer a text, srt or vtt transcription with 200 and an empty or
 	// newline-only body. upstream-transcribe-empty answers "" and upstream-transcribe-newline answers "\n"; a
 	// JSON format gets the same empty body, which the gateway must still reject as there is nothing to decode.

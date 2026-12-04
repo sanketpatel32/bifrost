@@ -373286,6 +373286,68 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "418. vLLM served-model aliases stay filtered (#10831)",
+      "description": "Local fixture regression, no live provider calls. Start tests/e2e/api/runners/provider-error-fixture.mjs and an isolated gateway on tests/e2e/api/provider_config/provider-error-fixture.config.json, then run with providerErrorFixture=1; the case is skipped otherwise. The fixture answers GET /v1/models with alias-a and alias-b, while the vLLM key serves only model_name alias-a. Before the fix both upstream aliases reached the gateway listing although inference routing admitted only alias-a.",
+      "item": [
+        {
+          "name": "vllm GET /v1/models lists only configured served model alias-a - #10831",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('providerErrorFixture') !== '1') {",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () {",
+                  "  pm.expect(pm.response.code, 'failed: ' + pm.response.text()).to.eql(200);",
+                  "});",
+                  "var body = {}; try { body = pm.response.json() || {}; } catch (e) { body = {}; }",
+                  "var ids = (body.data || []).map(function (m) { return m.id; });",
+                  "pm.test('only the configured vLLM served model is listed', function () {",
+                  "  pm.expect(ids, 'ids: ' + JSON.stringify(ids)).to.eql(['vllm/alias-a']);",
+                  "});",
+                  "pm.test('the unconfigured upstream alias does not leak', function () {",
+                  "  pm.expect(ids, 'ids: ' + JSON.stringify(ids)).to.not.include('vllm/alias-b');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/models?provider=vllm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "models"
+              ],
+              "query": [
+                {
+                  "key": "provider",
+                  "value": "vllm"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }
