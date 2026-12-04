@@ -119,6 +119,74 @@ func TestListModels_QueriesAllBackends(t *testing.T) {
 	}
 }
 
+func TestListModels_FiltersUpstreamAliasesToConfiguredServedModel(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, modelsJSON("alias-a", "alias-b"))
+	}))
+	defer server.Close()
+
+	provider := newTestVLLMProvider()
+	keys := []schemas.Key{
+		{
+			ID:     "key-1",
+			Value:  schemas.SecretVar{Val: "test-api-key"},
+			Models: schemas.WhiteList{"*"},
+			VLLMKeyConfig: &schemas.VLLMKeyConfig{
+				URL:       schemas.SecretVar{Val: server.URL},
+				ModelName: "alias-a",
+			},
+		},
+	}
+
+	resp, bifrostErr := provider.ListModels(
+		schemas.NewBifrostContext(context.Background(), schemas.NoDeadline),
+		keys,
+		&schemas.BifrostListModelsRequest{Provider: schemas.VLLM},
+	)
+	if bifrostErr != nil {
+		t.Fatalf("ListModels returned error: %v", bifrostErr.Error)
+	}
+	if len(resp.Data) != 1 || resp.Data[0].ID != "vllm/alias-a" {
+		t.Fatalf("ListModels = %v, want only vllm/alias-a", resp.Data)
+	}
+}
+
+func TestListModels_UnfilteredKeepsUpstreamAliases(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, modelsJSON("alias-a", "alias-b"))
+	}))
+	defer server.Close()
+
+	provider := newTestVLLMProvider()
+	keys := []schemas.Key{{
+		ID:     "key-1",
+		Value:  schemas.SecretVar{Val: "test-api-key"},
+		Models: schemas.WhiteList{"*"},
+		VLLMKeyConfig: &schemas.VLLMKeyConfig{
+			URL:       schemas.SecretVar{Val: server.URL},
+			ModelName: "alias-a",
+		},
+	}}
+
+	resp, bifrostErr := provider.ListModels(
+		schemas.NewBifrostContext(context.Background(), schemas.NoDeadline),
+		keys,
+		&schemas.BifrostListModelsRequest{Provider: schemas.VLLM, Unfiltered: true},
+	)
+	if bifrostErr != nil {
+		t.Fatalf("ListModels returned error: %v", bifrostErr.Error)
+	}
+	if len(resp.Data) != 2 {
+		t.Fatalf("unfiltered ListModels returned %v, want both upstream aliases", resp.Data)
+	}
+}
+
 func TestListModels_SingleBackendFailure(t *testing.T) {
 	t.Parallel()
 
