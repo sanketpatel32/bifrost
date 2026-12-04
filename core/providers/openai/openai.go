@@ -171,6 +171,25 @@ func ListModelsByKey(
 	sendBackRawRequest bool,
 	sendBackRawResponse bool,
 ) (*schemas.BifrostListModelsResponse, *schemas.BifrostError) {
+	return ListModelsByKeyWithServedModel(ctx, client, url, key, unfiltered, extraHeaders, providerName, sendBackRawRequest, sendBackRawResponse, "")
+}
+
+// ListModelsByKeyWithServedModel is ListModelsByKey with an additional filter
+// on the upstream rows before aliases are resolved. servedModelName is the exact
+// upstream model ID the key serves; empty performs no additional filtering.
+// Unfiltered requests bypass it, like the key's other list-models gates.
+func ListModelsByKeyWithServedModel(
+	ctx *schemas.BifrostContext,
+	client *fasthttp.Client,
+	url string,
+	key schemas.Key,
+	unfiltered bool,
+	extraHeaders map[string]schemas.SecretVar,
+	providerName schemas.ModelProvider,
+	sendBackRawRequest bool,
+	sendBackRawResponse bool,
+	servedModelName string,
+) (*schemas.BifrostListModelsResponse, *schemas.BifrostError) {
 	// Create request
 	req := fasthttp.AcquireRequest()
 	resp := fasthttp.AcquireResponse()
@@ -213,6 +232,16 @@ func ListModelsByKey(
 	rawRequest, rawResponse, bifrostErr := providerUtils.HandleProviderResponse(responseBody, openaiResponse, nil, sendBackRawRequest, sendBackRawResponse)
 	if bifrostErr != nil {
 		return nil, providerUtils.SetErrorLatency(bifrostErr, latency)
+	}
+
+	if !unfiltered && servedModelName != "" {
+		models := make([]OpenAIModel, 0, 1)
+		for _, model := range openaiResponse.Data {
+			if model.ID == servedModelName {
+				models = append(models, model)
+			}
+		}
+		openaiResponse.Data = models
 	}
 
 	response := openaiResponse.ToBifrostListModelsResponse(providerName, key.Models, key.BlacklistedModels, key.Aliases, unfiltered)

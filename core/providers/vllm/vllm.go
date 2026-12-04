@@ -98,7 +98,11 @@ func (provider *VLLMProvider) listModelsByKey(ctx *schemas.BifrostContext, key s
 		return nil, bifrostErr
 	}
 	url := baseURL + providerUtils.GetPathFromContext(ctx, "/v1/models")
-	return openai.ListModelsByKey(
+	servedModelName := ""
+	if key.VLLMKeyConfig != nil {
+		servedModelName = key.VLLMKeyConfig.ModelName
+	}
+	return openai.ListModelsByKeyWithServedModel(
 		ctx,
 		provider.client,
 		url,
@@ -108,6 +112,7 @@ func (provider *VLLMProvider) listModelsByKey(ctx *schemas.BifrostContext, key s
 		provider.GetProviderKey(),
 		providerUtils.ShouldSendBackRawRequest(ctx, provider.sendBackRawRequest),
 		providerUtils.ShouldSendBackRawResponse(ctx, provider.sendBackRawResponse),
+		servedModelName,
 	)
 }
 
